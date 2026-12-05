@@ -1,6 +1,14 @@
 import cv2
 import mediapipe as mp
 import math
+import time
+
+# 1. agar qölni körmasa / rasim öqimasa 5 soniyadan keyin toxtaş / bajarildi 
+# 1.1. dron agar qölni körmasa 5 soniyadan keyin off qilyapti lekin oçiq qölni körsa 
+# bu u uçun off qilişi uçun sabab bölmayapti
+# 2. dron yurganda önga kadr önga çapga buriladi va bu barmoqni burçagini özgartiradi 
+# şuni yeçimini topiş 
+# 3. 
 
 HEADLESS = False      # Pi'da monitor bölmasa True qiling (oyna chiqarmaydi)
 MIN_LEN = 0.06        # vektor shundan qisqa bo'lsa "yo'nalish yo'q"
@@ -17,17 +25,12 @@ cap = cv2.VideoCapture(0)
 cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1080)
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
+prev_time = time.time()
+fps = 0
 
-def get_angle(lm):
-    base, tip = lm[5], lm[8]          # körsatkich barmoq tagi va uçi
-    dx, dy = tip.x - base.x, tip.y - base.y
-
-
-    angle = math.degrees(math.atan2(dy, dx)) % 360
-    if (dx * dx + dy * dy) ** 0.5 < MIN_LEN:
-        return None        
-    return angle
-
+##################
+# yönalişni oliş #
+##################
 
 def get_direction(angle):
 
@@ -103,10 +106,68 @@ def get_direction(angle):
 
     return directions
 
+# yordamçi funktsiyalar 
+def dist(a, b):
+    return math.hypot(a.x - b.x, a.y - b.y)
+def finger_open(lm, tip, pip):
+    return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0])
 
+###############
+# nima qilişi #
+###############
+# ikkta narsa qaytaradi 1 nima qilişi masalan muşt bölsa "stop", va None 
+# agar körsatkiç barmoqni işlatsa "move" va direction qaytaradi, bölmasam None, None 
+def get_status(lm=None, off_status=False):
+    if off_status:
+        return "off", None
+    idx   = finger_open(lm, 8, 6)
+    mid   = finger_open(lm, 12, 10)
+    ring  = finger_open(lm, 16, 14)
+    pinky = finger_open(lm, 20, 18)
+
+    # muşt
+    if not (idx or mid or ring or pinky):
+        return "stop", None
+
+    # faqat körsatkiç
+    if idx and not (mid or ring or pinky):
+        dx, dy = lm[8].x - lm[5].x, lm[8].y - lm[5].y
+        if math.hypot(dx, dy) < MIN_LEN:
+            return None, None
+        angle = math.degrees(math.atan2(dy, dx)) % 360
+        return "move", get_direction(angle)
+
+    return None, None
+
+#############
+# main loop #
+#############
+
+OFF_TIMEOUT = 5.0  
+
+now = time.time()
+prev_time = now
+last_frame_time = now     # kameradan oxirgi kadr kelgan vaqt
+last_hand_time = now      # qöl oxirgi marta köringan vaqt
+is_off = False
+last_state = None  
 
 while True:
+    now = time.time()
     ok, frame = cap.read()
+
+    # --- 1) kamera tekshiruvi ---
+    if not ok:
+        if now - last_frame_time > OFF_TIMEOUT and not is_off:
+            get_status(off_status=True)
+            is_off = True
+        time.sleep(0.05)
+        continue
+    last_frame_time = now
+
+    fps = 1 / max(now - prev_time, 1e-6)
+    prev_time = now
+
     if not ok:
         print("Could not get image from camera")
         break
@@ -114,20 +175,39 @@ while True:
     frame = cv2.flip(frame, 1) 
     res = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
-    angle = None 
+    ########################
+    # qölni topiş va çiziş #
+    ########################
+    status, direction = None, None  
     if res.multi_hand_landmarks:
         hand = res.multi_hand_landmarks[0]
-        angle = get_angle(hand.landmark)
+        last_hand_time = now   
+        is_off = False 
+        status, direction = get_status(lm=hand.landmark)
         if not HEADLESS:
             draw.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
+    elif now - last_hand_time > OFF_TIMEOUT and not is_off:   
+        status, direction = get_status(off_status=True)
+        is_off = True
 
     
     
      
-    last_printed = get_direction(angle)
+    
     if not HEADLESS:
-        cv2.putText(frame, str(last_printed), (10, 40),
+        # status çiqaradi 
+        cv2.putText(frame, str(status), (10, 40),
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+        # direction çiqaradi 
+        cv2.putText(frame, str(direction), (10, 80),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)        
+        # FPS çiqaryapti
+        cv2.putText(frame, f"FPS: {fps:.1f}", (10, 120),
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+        cv2.imshow("Hand", frame)
+
+        cv2.putText(frame, f"OFF: {is_off}", (10, 160),
+            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
         cv2.imshow("Hand", frame)
         
         if cv2.waitKey(1) & 0xFF == 27:   # ESC
