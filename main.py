@@ -10,9 +10,9 @@ import time
 # şuni yeçimini topiş 
 # 3. 
 
-HEADLESS = False      # Pi'da monitor bölmasa True qiling (oyna chiqarmaydi)
-MIN_LEN = 0.06        # vektor shundan qisqa bo'lsa "yo'nalish yo'q"
-CONFIRM_FRAMES = 4    # bir xil yo'nalish ketma-ket nechta kadr takrorlansa qabul qilinadi
+HEADLESS = False      # Pi'da monitor bölmasa True qiling (oyna çiqarmaydi)
+MIN_LEN = 0.06        # vektor shundan qisqa bölsa "yönalish yöq"
+CONFIRM_FRAMES = 4    # bir xil yönaliş ketma-ket neçta kadr takrorlansa qabul qilinadi
 
 hands = mp.solutions.hands.Hands(
     max_num_hands=1,
@@ -188,10 +188,7 @@ while True:
             draw.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
     elif now - last_hand_time > OFF_TIMEOUT and not is_off:   
         status, direction = get_status(off_status=True)
-        is_off = True
-
-    
-    
+        is_off = True   
      
     
     if not HEADLESS:
