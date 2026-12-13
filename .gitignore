@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual muhit
+.venv/
+venv/
+env/
+
+# Sozlamalar va maxfiy fayllar
+.env
+
+# IDE va tizim
+.vscode/
+.idea/
+.DS_Store
+
+# Loglar va yozuvlar
+*.log
+*.ulg
+*.mp4
+*.avi

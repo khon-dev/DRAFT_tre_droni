@@ -1,0 +1,7 @@
+# Python 3.9 - 3.12
+# mediapipe protobuf<5 talab qiladi, shuning uchun mavsdk'ning eski versiyasi olingan
+mavsdk==1.4.1
+mediapipe==0.10.21; platform_machine != "aarch64"
+mediapipe==0.10.18; platform_machine == "aarch64"
+# cv2 shu paketdan keladi
+opencv-contrib-python==4.11.0.86
